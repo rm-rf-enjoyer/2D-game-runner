@@ -1,5 +1,7 @@
 # Wavepunk Runner
 
+[Играть](https://rm-rf-enjoyer.github.io/2D-game-runner/)
+
 ![Wavepunk Runner](docs/screenshots/game.png)
 
 ## Требования
