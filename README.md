@@ -1,5 +1,7 @@
 # Wavepunk Runner
 
+![Wavepunk Runner](docs/screenshots/game.png)
+
 ## Требования
 
 - Docker и Docker Compose
