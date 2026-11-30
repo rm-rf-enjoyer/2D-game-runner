@@ -5,15 +5,14 @@ import { ASSET_KEYS } from '../config/assetKeys.ts';
 import { MenuPanel } from '../objects/MenuPanel.ts';
 import { createMenuButton, createMenuButtons, MenuButtonConfig } from '../objects/buttonFactory.ts';
 import { createPanelTitle } from '../objects/panelTitleFactory.ts';
-import { toggleSoundMuted } from '../utils/settings.ts';
+import { getLastPlayerName, setLastPlayerName, toggleSoundMuted } from '../utils/settings.ts';
+import { sanitizePlayerName } from '../utils/playerName.ts';
 import { PauseMenuState } from '../systems/PauseMenuState.ts';
 import { SAVE_DIALOG_CONFIG, getSaveDialogPanelBounds } from '../config/saveDialogConfig.ts';
 import { getPanelBounds } from '../config/panelConfig.ts';
 import { getRecordsService } from '../services/records/recordsService.ts';
 
 const UI_SOUND_KEY = ASSET_KEYS.audio.ui;
-const SAVE_NAME_SYMBOLS = 'a-zA-Z0-9 _-';
-const SAVE_NAME_CLEAN_PATTERN = new RegExp(`[^${SAVE_NAME_SYMBOLS}]`, 'g');
 
 export class UIScene extends Phaser.Scene {
   private pauseBtn!: Phaser.GameObjects.Image;
@@ -79,14 +78,14 @@ export class UIScene extends Phaser.Scene {
     this.pauseBtn.setVisible(false).disableInteractive();
 
     this.resultScore = score;
-    this.saveName = '';
+    this.saveName = sanitizePlayerName(getLastPlayerName()).trim();
     this.saveContainer = this.add.container(0, 0).setDepth(SAVE_DIALOG_CONFIG.depth);
 
     this._buildSavePanel();
     this._buildNameField();
     this._buildSaveButtons();
     this._createNameInput();
-    this._focusNameInput();
+    this._setName(this.saveName);
 
     this.caretTimer = this.time.addEvent({
       delay: SAVE_DIALOG_CONFIG.field.caretBlinkDelay,
@@ -189,9 +188,19 @@ export class UIScene extends Phaser.Scene {
     input.maxLength = SAVE_DIALOG_CONFIG.field.maxLength;
     input.autocomplete = 'off';
     input.setAttribute('aria-label', 'save name');
+    input.setAttribute('autocapitalize', 'off');
+    input.setAttribute('autocorrect', 'off');
+    input.setAttribute('enterkeyhint', 'done');
+    input.setAttribute('spellcheck', 'false');
     input.style.position = 'fixed';
-    input.style.left = '-9999px';
     input.style.opacity = '0';
+    input.style.pointerEvents = 'none';
+    input.style.border = 'none';
+    input.style.padding = '0';
+    input.style.fontSize = '16px';
+    input.style.color = '#000000';
+    input.style.caretColor = 'transparent';
+    this._positionNameInput(input);
     input.addEventListener('input', () => this._setName(input.value));
     input.addEventListener('keydown', (event: KeyboardEvent) => event.stopPropagation());
 
@@ -199,14 +208,28 @@ export class UIScene extends Phaser.Scene {
     this.nameInput = input;
   }
 
+  private _positionNameInput(input: HTMLInputElement): void {
+    const field = SAVE_DIALOG_CONFIG.field;
+    const bounds = getSaveDialogPanelBounds();
+    const canvas = this.game.canvas.getBoundingClientRect();
+    const scaleX = canvas.width / GAME_WIDTH;
+    const scaleY = canvas.height / GAME_HEIGHT;
+
+    input.style.left = `${canvas.left + (bounds.left + field.x) * scaleX}px`;
+    input.style.top = `${canvas.top + (bounds.top + field.y) * scaleY}px`;
+    input.style.width = `${field.width * scaleX}px`;
+    input.style.height = `${field.height * scaleY}px`;
+  }
+
   private _focusNameInput(): void {
-    this.nameInput?.focus();
+    if (!this.nameInput) return;
+
+    this._positionNameInput(this.nameInput);
+    this.nameInput.focus();
   }
 
   private _setName(value: string): void {
-    const name = value
-      .replace(SAVE_NAME_CLEAN_PATTERN, '')
-      .slice(0, SAVE_DIALOG_CONFIG.field.maxLength);
+    const name = sanitizePlayerName(value);
     this.saveName = name;
 
     if (this.nameInput && this.nameInput.value !== name) {
@@ -232,13 +255,14 @@ export class UIScene extends Phaser.Scene {
   }
 
   private _onSave(): void {
-    const name = this.saveName.trim();
+    const name = sanitizePlayerName(this.saveName).trim();
     if (!name) {
       this._focusNameInput();
       return;
     }
 
     const scoreMeters = Number.parseInt(this.resultScore, 10);
+    setLastPlayerName(name);
     getRecordsService().save(name, Number.isFinite(scoreMeters) ? scoreMeters : 0);
     this.backToMenu();
   }
@@ -252,6 +276,7 @@ export class UIScene extends Phaser.Scene {
     this.nameLabel = null;
     this.caret = null;
 
+    this.nameInput?.blur();
     this.nameInput?.remove();
     this.nameInput = null;
   }

@@ -32,3 +32,23 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
       - run: npm run build
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose -f backend/docker-compose.yml config --quiet
+      - run: docker build backend -t wavepunk-backend:ci
+      - name: Smoke test container
+        run: |
+          docker run -d --name backend-smoke -p 3000:3000 \
+            -e DATABASE_URL=postgres://user:password@localhost:5432/wavepunk \
+            wavepunk-backend:ci
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:3000/health; then
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs backend-smoke
+          exit 1

@@ -1,4 +1,5 @@
 import type { GlobalSnapshot, NewRecordInput, StoredRecord, SyncState } from './types.ts';
+import { sanitizePlayerName } from '../../utils/playerName.ts';
 
 const RECORDS_KEY = 'runGame:records.v1';
 const LEGACY_KEY = 'runGame:results';
@@ -61,13 +62,7 @@ function createId(): string {
 }
 
 function normalizeName(name: string): string {
-  const normalized = name
-    .trim()
-    .replace(/[^A-Za-z0-9 _-]/g, '')
-    .replace(/\s+/g, ' ')
-    .slice(0, 16);
-
-  return normalized || 'player';
+  return sanitizePlayerName(name.trim()) || 'player';
 }
 
 function parseScore(score: string): number {

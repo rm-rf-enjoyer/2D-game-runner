@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { SCENE_KEYS } from '../../src/config/sceneKeys.ts';
+import { ASSET_KEYS } from '../../src/config/assetKeys.ts';
 import { EVENT_KEYS } from '../../src/config/eventKeys.ts';
 
 export const GAME_SCENE = SCENE_KEYS.GAME;
@@ -27,6 +28,7 @@ export interface DisplayNode {
   text?: string;
   fontSize?: number;
   lineSpacing?: number;
+  tint?: number;
   textureKey?: string;
   children?: DisplayNode[];
 }
@@ -94,6 +96,29 @@ export async function openGame(page: Page): Promise<void> {
   await settleFrames(page, 5);
 }
 
+export async function openSaveDialog(page: Page): Promise<void> {
+  await page.waitForTimeout(200);
+
+  await page.evaluate(
+    ([key, playerKey]) => {
+      const scene = window.__game!.scene.getScene(key) as unknown as {
+        children: { list: Array<{ texture?: { key: string }; y: number }> };
+      };
+      const sprite = scene.children.list.find((item) => item.texture?.key === playerKey);
+      if (sprite) sprite.y = 1000;
+    },
+    [GAME_SCENE, ASSET_KEYS.texture.player]
+  );
+
+  await page.waitForFunction((key) => {
+    const scene = window.__game!.scene.getScene(key) as unknown as {
+      input: { _list: { type: string }[] };
+    };
+    return scene.input._list.filter((item) => item.type === 'Zone').length === 3;
+  }, UI_SCENE);
+  await settleFrames(page);
+}
+
 export async function gamePoint(page: Page, x: number, y: number) {
   return page.evaluate(
     ([gameX, gameY]) => {
@@ -130,6 +155,7 @@ export async function snapshotDisplay(page: Page, sceneKey: string): Promise<Dis
       if (typeof obj.text === 'string') node.text = obj.text;
       if (typeof obj._fontSize === 'number') node.fontSize = obj._fontSize;
       if (typeof obj.lineSpacing === 'number') node.lineSpacing = obj.lineSpacing;
+      if (typeof obj.tintTopLeft === 'number') node.tint = obj.tintTopLeft;
 
       const texture = obj.texture as Record<string, unknown> | undefined;
       if (texture && typeof texture.key === 'string') node.textureKey = texture.key;

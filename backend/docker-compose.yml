@@ -1,33 +1,69 @@
+name: wavepunk-runner
+
+x-backend-env: &backend-env
+  NODE_ENV: production
+  HOST: 0.0.0.0
+  PORT: ${PORT:-3000}
+  DATABASE_URL: postgres://${POSTGRES_USER:-wavepunk}:${POSTGRES_PASSWORD:-wavepunk}@postgres:5432/${POSTGRES_DB:-wavepunk}
+  POSTGRES_USER: ${POSTGRES_USER:-wavepunk}
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-wavepunk}
+  POSTGRES_DB: ${POSTGRES_DB:-wavepunk}
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+  CORS_ORIGIN: ${CORS_ORIGIN:-*}
+  RATE_LIMIT_MAX: ${RATE_LIMIT_MAX:-60}
+  RATE_LIMIT_WINDOW_MS: ${RATE_LIMIT_WINDOW_MS:-60000}
+  SYNC_BATCH_LIMIT: ${SYNC_BATCH_LIMIT:-50}
+
 services:
   postgres:
     image: postgres:17-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER:-wavepunk}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-wavepunk}
+      POSTGRES_DB: ${POSTGRES_DB:-wavepunk}
     ports:
-      - '5432:5432'
+      - 127.0.0.1:${POSTGRES_PORT:-5432}:5432
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}']
+      test:
+        - CMD-SHELL
+        - pg_isready -U ${POSTGRES_USER:-wavepunk} -d ${POSTGRES_DB:-wavepunk}
       interval: 5s
       timeout: 3s
       retries: 10
 
-  backend:
+  migrate:
     build: .
-    restart: unless-stopped
-    env_file: .env
-    environment:
-      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
-    ports:
-      - '3000:3000'
+    restart: 'no'
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    environment: *backend-env
     depends_on:
       postgres:
         condition: service_healthy
-    command: sh -c "npm run db:migrate && npm run start"
+    command: ['node', 'src/db/migrate.ts']
+
+  backend:
+    build: .
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 15s
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    environment: *backend-env
+    ports:
+      - ${PORT:-3000}:${PORT:-3000}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
 
 volumes:
   postgres_data:

@@ -5,6 +5,7 @@ import {
   GAME_SCENE,
   MENU_SCENE,
   UI_SCENE,
+  type DisplayNode,
   findPanel,
   findText,
   findTexture,
@@ -12,11 +13,27 @@ import {
   gamePoint,
   openGame,
   openMenu,
+  openSaveDialog,
   settleFrames,
   snapshotDisplay,
   snapshotGameListeners,
   snapshotUiScene,
 } from './helpers.ts';
+
+const NORMAL_BUTTON_TEXTURES = ['btn-normal-left', 'btn-normal-center', 'btn-normal-right'];
+const PRESSED_BUTTON_TEXTURES = ['btn-pressed-left', 'btn-pressed-center', 'btn-pressed-right'];
+
+function getRecordButtonTextures(nodes: DisplayNode[], index: number): string[] {
+  const root = nodes.find((node) => node.children?.some((child) => child.children?.length === 112));
+  const buttons =
+    root?.children?.filter((child) =>
+      child.children?.some((item) => item.textureKey?.startsWith('btn-'))
+    ) ?? [];
+
+  return (
+    buttons[index]?.children?.flatMap((child) => (child.textureKey ? [child.textureKey] : [])) ?? []
+  );
+}
 
 test('preload registers textures, audio and animations', async ({ page }) => {
   await openGame(page);
@@ -178,29 +195,17 @@ test('falling into the pit opens the save dialog and freezes the score', async (
 
 test('save button stores the result with the entered name', async ({ page }) => {
   await openGame(page);
-  await page.waitForTimeout(200);
-
-  await page.evaluate(
-    ([key, playerKey]) => {
-      const scene = window.__game!.scene.getScene(key) as unknown as {
-        children: { list: Array<{ texture?: { key: string }; y: number }> };
-      };
-      const sprite = scene.children.list.find((item) => item.texture?.key === playerKey);
-      if (sprite) sprite.y = 1000;
-    },
-    [GAME_SCENE, ASSET_KEYS.texture.player]
-  );
-
-  await page.waitForFunction((key) => {
-    const scene = window.__game!.scene.getScene(key) as unknown as {
-      input: { _list: { type: string }[] };
-    };
-    return scene.input._list.filter((item) => item.type === 'Zone').length === 3;
-  }, UI_SCENE);
+  await openSaveDialog(page);
 
   const score = flattenDisplay(await snapshotDisplay(page, GAME_SCENE)).find(
     (node) => node.type === 'BitmapText' && node.text?.endsWith(' m')
   )?.text;
+
+  expect(await page.evaluate(() => document.activeElement?.tagName ?? '')).not.toBe('INPUT');
+
+  const fieldPoint = await gamePoint(page, 240, 104);
+  await page.mouse.click(fieldPoint.x, fieldPoint.y);
+  expect(await page.evaluate(() => document.activeElement?.tagName)).toBe('INPUT');
 
   await page.keyboard.type('Hero');
   await page.keyboard.press('Backspace');
@@ -225,6 +230,53 @@ test('save button stores the result with the entered name', async ({ page }) => 
   expect(results[0].scoreMeters).toBe(Number.parseInt(score ?? '', 10));
   expect(results[0].savedAt).toBeTruthy();
   expect(results[0].syncedAt).toBeNull();
+
+  const settings = await page.evaluate(() => JSON.parse(localStorage.getItem('runGame:settings')!));
+  expect(settings.lastPlayerName).toBe('Hero');
+});
+
+test('save dialog reuses the last name without opening the keyboard', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'runGame:settings',
+      JSON.stringify({ muted: false, lastPlayerName: 'Neo' })
+    );
+  });
+  await openGame(page);
+  await openSaveDialog(page);
+
+  const nameLabel = flattenDisplay(await snapshotDisplay(page, UI_SCENE)).find(
+    (node) => node.type === 'BitmapText' && node.y === 97
+  );
+  expect(nameLabel?.text).toBe('neo');
+  expect(await page.evaluate(() => document.activeElement?.tagName ?? '')).not.toBe('INPUT');
+  expect(
+    await page.evaluate(
+      () =>
+        (document.querySelector('input[aria-label="save name"]') as HTMLInputElement | null)?.value
+    )
+  ).toBe('Neo');
+
+  const savePoint = await gamePoint(page, 176, 135);
+  await page.mouse.click(savePoint.x, savePoint.y);
+  await page.waitForFunction((key) => window.__game!.scene.isActive(key), MENU_SCENE);
+
+  await page.evaluate(
+    ([menuKey, gameKey]) => {
+      const game = window.__game!;
+      game.scene.stop(menuKey);
+      game.scene.start(gameKey);
+    },
+    [MENU_SCENE, GAME_SCENE]
+  );
+  await page.waitForFunction((key) => Boolean(window.__game!.scene.isActive(key)), GAME_SCENE);
+  await openSaveDialog(page);
+
+  const nextLabel = flattenDisplay(await snapshotDisplay(page, UI_SCENE)).find(
+    (node) => node.type === 'BitmapText' && node.y === 97
+  );
+  expect(nextLabel?.text).toBe('neo');
+  expect(await page.evaluate(() => document.activeElement?.tagName ?? '')).not.toBe('INPUT');
 });
 
 test('menu and pause panels show centered titles', async ({ page }) => {
@@ -345,6 +397,11 @@ test('records panel switches between device and global results', async ({ page }
   expect(findText(openedNodes, 'records')).toBeDefined();
   expect(openedFlat.find((node) => node.text === '1.best\n2.abcdefghijklmnop')).toBeDefined();
   expect(openedFlat.find((node) => node.text === '30m\n20m')).toBeDefined();
+  expect(getRecordButtonTextures(openedNodes, 0)).toEqual(PRESSED_BUTTON_TEXTURES);
+  expect(getRecordButtonTextures(openedNodes, 1)).toEqual(NORMAL_BUTTON_TEXTURES);
+  expect(
+    new Set(['DEVICE', 'GLOBAL', 'BACK'].map((text) => findText(openedNodes, text)?.tint)).size
+  ).toBe(1);
 
   const globalPoint = await gamePoint(page, 240, 240);
   await page.mouse.click(globalPoint.x, globalPoint.y);
@@ -355,6 +412,11 @@ test('records panel switches between device and global results', async ({ page }
   expect(findText(globalNodes, 'global')).toBeDefined();
   expect(globalFlat.find((node) => node.text === '1.server')).toBeDefined();
   expect(globalFlat.find((node) => node.text === '99m')).toBeDefined();
+  expect(getRecordButtonTextures(globalNodes, 0)).toEqual(NORMAL_BUTTON_TEXTURES);
+  expect(getRecordButtonTextures(globalNodes, 1)).toEqual(PRESSED_BUTTON_TEXTURES);
+  expect(
+    new Set(['DEVICE', 'GLOBAL', 'BACK'].map((text) => findText(globalNodes, text)?.tint)).size
+  ).toBe(1);
 
   const devicePoint = await gamePoint(page, 140, 240);
   await page.mouse.click(devicePoint.x, devicePoint.y);
@@ -365,6 +427,8 @@ test('records panel switches between device and global results', async ({ page }
   expect(
     flattenDisplay(deviceNodes).find((node) => node.text === '1.best\n2.abcdefghijklmnop')
   ).toBeDefined();
+  expect(getRecordButtonTextures(deviceNodes, 0)).toEqual(PRESSED_BUTTON_TEXTURES);
+  expect(getRecordButtonTextures(deviceNodes, 1)).toEqual(NORMAL_BUTTON_TEXTURES);
 
   const backPoint = await gamePoint(page, 340, 240);
   await page.mouse.click(backPoint.x, backPoint.y);

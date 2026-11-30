@@ -3,7 +3,8 @@
   "appName": "Wavepunk Runner",
   "webDir": "dist",
   "android": {
-    "adjustMarginsForEdgeToEdge": "disable"
+    "adjustMarginsForEdgeToEdge": "disable",
+    "allowMixedContent": true
   },
   "plugins": {
     "SplashScreen": {

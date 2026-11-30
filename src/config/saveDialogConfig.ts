@@ -1,6 +1,7 @@
 import { GAME_HEIGHT, GAME_WIDTH } from './gameConstants.ts';
 import { getPanelBounds, PanelBounds } from './panelConfig.ts';
 import { PALETTE } from './palette.ts';
+import { PLAYER_NAME_MAX_LENGTH } from '../utils/playerName.ts';
 
 export const SAVE_DIALOG_CONFIG = {
   depth: 300,
@@ -15,9 +16,9 @@ export const SAVE_DIALOG_CONFIG = {
     y: 10,
     width: 246,
     height: 14,
-    maxLength: 16,
+    maxLength: PLAYER_NAME_MAX_LENGTH,
     color: PALETTE.green,
-    textColor: PALETTE.white,
+    textColor: 0x000000,
     fontSize: 14,
     caretWidth: 14,
     caretHeight: 2,

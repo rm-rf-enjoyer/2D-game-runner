@@ -1,6 +1,5 @@
 import Phaser from 'phaser';
 import { PANEL_TITLE_CONFIG } from '../config/panelTitleConfig.ts';
-import { PALETTE } from '../config/palette.ts';
 import { RECORDS_CONFIG, getRecordsPanelBounds } from '../config/recordsConfig.ts';
 import type { PanelBounds } from '../config/panelConfig.ts';
 import { MenuPanel } from './MenuPanel.ts';
@@ -10,8 +9,6 @@ import { getRecordsService } from '../services/records/recordsService.ts';
 import type { RecordsMode } from '../services/records/types.ts';
 
 const SCORE_SPACE_PATTERN = /\s+/g;
-const ACTIVE_TINT = PALETTE.green;
-const INACTIVE_TINT = PALETTE.white;
 
 interface Rows {
   names: string[];
@@ -59,6 +56,7 @@ export class RecordsPanel {
     this.modeButtons = this._createModeButtons();
     this.backButton = this._createBackButton(onBack);
     this._assemble();
+    this._renderSelection();
     this._refreshTitles();
     this._renderRows(rows);
   }
@@ -143,7 +141,7 @@ export class RecordsPanel {
     if (this.destroyed || this.mode === mode) return;
 
     this.mode = mode;
-    this._renderTints();
+    this._renderSelection();
 
     if (mode === 'local') {
       this.requestId += 1;
@@ -167,9 +165,9 @@ export class RecordsPanel {
     this.title.setText(this.mode === 'global' ? 'global' : RECORDS_CONFIG.title);
   }
 
-  private _renderTints(): void {
-    this.modeButtons.device.label.setTint(this.mode === 'local' ? ACTIVE_TINT : INACTIVE_TINT);
-    this.modeButtons.global.label.setTint(this.mode === 'global' ? ACTIVE_TINT : INACTIVE_TINT);
+  private _renderSelection(): void {
+    this.modeButtons.device.button.setSelected(this.mode === 'local');
+    this.modeButtons.global.button.setSelected(this.mode === 'global');
   }
 
   private _getLocalRows(): ScoreRow[] {

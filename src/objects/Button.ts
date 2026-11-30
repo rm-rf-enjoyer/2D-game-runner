@@ -21,7 +21,8 @@ export class Button {
   private right: Phaser.GameObjects.Image;
 
   private onClick: () => void;
-  private isPressed: boolean = false;
+  private isPressed = false;
+  private isSelected = false;
 
   constructor(config: ButtonConfig) {
     this.scene = config.scene;
@@ -71,7 +72,7 @@ export class Button {
     if (this.isPressed) return;
     this.isPressed = true;
 
-    this._setTextureSet('pressed');
+    this._applyVisualState();
     this.scene.sound.play(ASSET_KEYS.audio.click, { volume: 1 });
   }
 
@@ -79,11 +80,21 @@ export class Button {
     if (!this.isPressed) return;
     this.isPressed = false;
 
-    this._setTextureSet('normal');
+    this._applyVisualState();
 
     if (invoke) {
       this.onClick();
     }
+  }
+
+  public setSelected(selected: boolean): this {
+    this.isSelected = selected;
+    this._applyVisualState();
+    return this;
+  }
+
+  private _applyVisualState(): void {
+    this._setTextureSet(this.isPressed || this.isSelected ? 'pressed' : 'normal');
   }
 
   private _setTextureSet(state: 'normal' | 'pressed'): void {
