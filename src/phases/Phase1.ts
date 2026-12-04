@@ -27,7 +27,12 @@ export class Phase1 extends Phase {
     physicsGroup: Phaser.Physics.Arcade.StaticGroup,
     options: Phase1Options = {}
   ) {
-    super(scene, startY, physicsGroup, Phase1._createSequence(), options);
+    super(scene, startY, physicsGroup, Phase1.sequence, options);
+  }
+
+  /** Ordered chunk definitions of phase 1. */
+  public static get sequence(): ChunkDefinition[] {
+    return Phase1._createSequence();
   }
 
   private static _createSequence(): ChunkDefinition[] {

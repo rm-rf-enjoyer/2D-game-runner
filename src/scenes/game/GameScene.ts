@@ -13,8 +13,7 @@ import { Player } from '../../objects/Player.ts';
 import { getBodyBounds } from '../../utils/common.ts';
 import { rectToAabb } from '../../systems/CollisionRules.ts';
 import type { AABB } from '../../systems/CollisionRules.ts';
-import { Phase1 } from '../../phases/Phase1.ts';
-import { Phase2 } from '../../phases/Phase2.ts';
+import { Level } from '../../phases/Level.ts';
 import { UIScene } from '../UIScene.ts';
 import { DeathEffects } from './DeathEffects.ts';
 import { InputRouter } from './InputRouter.ts';
@@ -52,7 +51,6 @@ export class GameScene extends Phaser.Scene {
   public create(data: { scenery?: SceneryState } = {}): void {
     this.isGameOver = false;
 
-    this._setupPlayer();
     this._createWorld();
     this._setupInput();
     this._setupScenery(data.scenery);
@@ -65,6 +63,8 @@ export class GameScene extends Phaser.Scene {
   }
 
   public update(_time: number, delta: number): void {
+    if (!this.world) return;
+
     const currentSpeed = this.world.speed;
     this.rain.update(delta, currentSpeed, this.world.isDashActive);
 
@@ -82,28 +82,23 @@ export class GameScene extends Phaser.Scene {
     this.score.update(currentSpeed, delta);
   }
 
-  private _setupPlayer(): void {
+  private _createWorld(): void {
+    const physicsGroup = this.physics.add.staticGroup();
+
+    const level = new Level(this, GROUND_Y, physicsGroup, {
+      onComplete: () => this._handleLevelComplete(),
+    });
+    level.init();
+
     this.player = new Player({
       scene: this,
       x: GAMEPLAY_CONFIG.playerStartX,
       y: GROUND_Y - GAMEPLAY_CONFIG.playerYOffset,
-      getWorldSpeed: () => this.world.speed,
+      getWorldSpeed: () => (this.world?.speed ?? 0),
     });
-  }
 
-  private _createWorld(): void {
-    const physicsGroup = this.physics.add.staticGroup();
-    const phase1 = new Phase1(this, GROUND_Y, physicsGroup);
-    phase1.init();
-
-    const phase2 = new Phase2(this, GROUND_Y, physicsGroup, {
-      startX: phase1.nextX,
-      onComplete: () => this._handleLevelComplete(),
-    });
-    phase2.init();
-
-    this.world = new WorldManager([phase1, phase2]);
     this.physics.add.collider(this.player.sprite, physicsGroup);
+    this.world = new WorldManager([level]);
   }
 
   private _setupInput(): void {
@@ -111,7 +106,7 @@ export class GameScene extends Phaser.Scene {
       onJumpPress: () => this.player.pressJump(),
       onJumpRelease: () => this.player.releaseJump(),
       onDash: () => {
-        if (this.world.triggerDash(this.time.now)) {
+        if (this.world?.triggerDash(this.time.now)) {
           this.player.dash();
         }
       },
@@ -160,6 +155,8 @@ export class GameScene extends Phaser.Scene {
   }
 
   private _handleCollisions(): void {
+    if (!this.world) return;
+
     const playerBody = this.player.sprite.body as Phaser.Physics.Arcade.Body;
     const bounds = getBodyBounds(playerBody, this.playerBounds);
     const cause = this.world.getWallCollisionCause(rectToAabb(bounds, this.playerAabb));

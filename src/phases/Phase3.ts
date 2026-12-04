@@ -3,6 +3,7 @@ import type { ChunkDefinition } from '../chunks/types.ts';
 import {
   PHASE3_PIPE_40_WITH_GAP_5_CHUNK,
   PHASE3_PIPE_20_WITH_GAP_5_CHUNK,
+  PHASE3_PIPE_20_WITH_GAP_5_FINAL_CHUNK,
 } from '../chunks/phase3Chunks.ts';
 import { Phase, PhaseOptions } from './Phase.ts';
 
@@ -15,10 +16,19 @@ export class Phase3 extends Phase {
     physicsGroup: Phaser.Physics.Arcade.StaticGroup,
     options: Phase3Options = {}
   ) {
-    super(scene, startY, physicsGroup, Phase3._createSequence(), options);
+    super(scene, startY, physicsGroup, Phase3.sequence, options);
+  }
+
+  /** Ordered chunk definitions of phase 3. */
+  public static get sequence(): ChunkDefinition[] {
+    return Phase3._createSequence();
   }
 
   private static _createSequence(): ChunkDefinition[] {
-    return [PHASE3_PIPE_40_WITH_GAP_5_CHUNK, PHASE3_PIPE_20_WITH_GAP_5_CHUNK];
+    return [
+      PHASE3_PIPE_40_WITH_GAP_5_CHUNK,
+      PHASE3_PIPE_20_WITH_GAP_5_CHUNK,
+      PHASE3_PIPE_20_WITH_GAP_5_FINAL_CHUNK,
+    ];
   }
 }
